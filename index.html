@@ -22,6 +22,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;disp
 .row{display:flex;align-items:center;gap:7px}.row b{margin-left:auto;padding-left:10px}
 .dot{width:11px;height:11px;border-radius:50%;flex:none}
 .me{font-weight:800;text-decoration:underline}
+#tools button{width:40px;height:40px;display:grid;place-items:center;padding:0}
 #tools{z-index:2;position:absolute;top:10px;right:max(10px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 button{font:800 14px Nunito,system-ui,sans-serif;color:var(--ink);background:var(--btn);border:2px solid var(--ink);border-radius:12px;padding:7px 12px;cursor:pointer}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -44,13 +45,13 @@ input{background:var(--btn)}
 .wide{width:100%;margin-top:12px}
 input{font:800 16px Nunito,system-ui,sans-serif;color:var(--ink);border:2px solid var(--ink);border-radius:12px;padding:8px 12px;width:100%;box-sizing:border-box;margin-bottom:10px;user-select:text;-webkit-user-select:text}
 .results .row{padding:4px 0;border-bottom:1px solid var(--line)}.results{margin-bottom:16px;font-variant-numeric:tabular-nums}
-@media(max-width:600px){#map{width:96px;height:67px}#time{font-size:22px;left:auto;right:64px;transform:none}#board{font-size:12px;min-width:110px}#status{bottom:auto;top:54px;left:auto;right:10px;transform:none}#stage.playing #tools{top:88px}#stage:not(.playing) #tools{top:auto;bottom:10px;flex-direction:row}#veil{padding-bottom:58px}#tools button{font-size:12px;padding:5px 9px}#toast{top:150px}}
+@media(max-width:600px){#map{width:96px;height:67px}#time{font-size:22px;left:auto;right:64px;transform:none}#board{font-size:12px;min-width:110px}#status{bottom:auto;top:54px;left:auto;right:10px;transform:none}#stage.playing #tools{top:88px}#stage:not(.playing) #tools{top:auto;bottom:10px;flex-direction:row}#veil{padding-bottom:58px}#toast{top:150px}}
 </style>
 <div id="stage">
   <canvas id="c" aria-label="Game arena"></canvas>
   <div id="board" class="chip" hidden></div>
   <div id="time" class="chip display" hidden></div>
-  <div id="tools"><button id="mute">Sound on</button><button id="music">Music on</button><button id="theme">Dark theme</button><button id="pause" hidden>Pause</button></div>
+  <div id="tools"><button id="music"></button><button id="theme"></button><button id="pause" hidden></button></div>
   <canvas id="map" width="250" height="175" hidden></canvas>
   <div id="status" class="chip" hidden></div>
   <div id="toast" class="chip display" hidden></div>
@@ -82,16 +83,23 @@ const cv=$('c'),ctx=cv.getContext('2d'),mapc=$('map').getContext('2d');
 const paint=document.createElement('canvas');paint.width=W/2;paint.height=H/2;
 const pc=paint.getContext('2d');
 const own=new Uint8Array(GW*GH),since=new Float32Array(GW*GH),count=new Array(7).fill(0);
-let P=[],drops=[],fx=[],t=0,state='menu',rainAt=0,rain=null,warned=false,vw=0,vh=0,dpr=1,hudT=0,toastT=0,muted=false,ac=null,myId=1,roster=['You'];
+let P=[],drops=[],fx=[],t=0,state='menu',rainAt=0,rain=null,warned=false,vw=0,vh=0,dpr=1,hudT=0,toastT=0,ac=null,myId=1,roster=['You'];
 const net={role:null,peer:null,conns:[],host:null,ops:[],ev:[],send:0,last:0,dashN:0,name:'',code:''};
 const me=()=>P[myId-1];
+const svg=d=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const NOTE='<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>';
+const ICON={music:svg(NOTE),nomusic:svg(NOTE+'<path d="M3 3l18 18"/>'),
+  pause:svg('<path d="M8 5v14M16 5v14"/>'),leave:svg('<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>'),
+  sun:svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>'),
+  moon:svg('<path d="M20 14.5A8.5 8.5 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/>')};
+function setIcon(id,icon,text){const b=$(id);b.innerHTML=ICON[icon];b.title=text;b.setAttribute('aria-label',text)}
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null};
 const LIGHT={out:'#e4e2ee',arena:'#fff',grid:'rgba(32,26,58,.07)',ink:'#201a3a',stick:'rgba(32,26,58,.4)'};
 const DARK={out:'#0b0a14',arena:'#17142a',grid:'rgba(255,255,255,.07)',ink:'#f1efff',stick:'rgba(241,239,255,.4)'};
 let TH=LIGHT;
 function applyTheme(){
   const set=document.documentElement.dataset.theme,dark=set?set==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
-  TH=dark?DARK:LIGHT;$('theme').textContent=dark?'Light theme':'Dark theme';
+  TH=dark?DARK:LIGHT;setIcon('theme',dark?'sun':'moon',dark?'Light theme':'Dark theme');
 }
 const label=p=>p.id===myId?net.name||'You':p.name;
 const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -102,7 +110,7 @@ const cellAt=(x,y)=>clamp(y/CELL|0,0,GH-1)*GW+clamp(x/CELL|0,0,GW-1);
 const hidden=p=>{const i=cellAt(p.x,p.y);return own[i]===p.id&&t-since[i]>.7&&p.dashT<=0&&p.reveal<=0};
 
 function beep(f,d,type,v){
-  if(muted||!ac)return;
+  if(!ac)return;
   const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
   o.type=type||'sine';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*.5,n+d);
   g.gain.setValueAtTime(v||.08,n);g.gain.exponentialRampToValueAtTime(.001,n+d);
@@ -121,7 +129,7 @@ function voice(midi,at,len,type,vol,bend){
   o.connect(lp).connect(g).connect(ac.destination);o.start(at);o.stop(at+len+.02);
 }
 function music(){
-  if(!ac||muted||!musicOn)return;
+  if(!ac||!musicOn)return;
   const now=ac.currentTime,len=t>ROUND-30?.13:.165;
   if(noteAt<now)noteAt=now+.05;
   while(noteAt<now+.2){
@@ -418,7 +426,7 @@ function myDash(){if(net.role==='client')net.dashN++;else dash(me())}
 function card(html){state=state==='play'?'menu':state;show(false);$('card').innerHTML=html}
 function leave(msg){
   const p=net.peer;net.peer=net.host=net.role=null;net.conns=[];net.ops=[];net.ev=[];clearTimeout(net.timer);clearTimeout(net.next);
-  p?.destroy();myId=1;roster=['You'];state='menu';show(false);$('pause').textContent='Pause';reset();
+  p?.destroy();myId=1;roster=['You'];state='menu';show(false);setIcon('pause','pause','Pause');reset();
   net.public=false;
   $('card').innerHTML=(msg?`<p><b>${msg}</b></p>`:'')+menuHTML;
   bindMenu();
@@ -558,7 +566,7 @@ function hostStart(){
   net.ops=[];net.ev=[];note=0;reset();mouse.on=false;
   const ops=net.ops.splice(0);
   for(const c of net.conns)if(c.open)c.send({type:'start',id:c.slot,names:P.map(p=>p.name),ops,t:0});
-  state='play';show(true);$('pause').textContent='Leave';toast('Paint everything!',1.6);hud();document.activeElement.blur();
+  state='play';show(true);setIcon('pause','leave','Leave game');toast('Paint everything!',1.6);hud();document.activeElement.blur();
 }
 function snapshot(type){
   const n=Math.round;
@@ -572,7 +580,7 @@ function fromHost(m){
   if(m.type==='start'){
     myId=m.id;roster=m.names.map(clean);net.dashN=0;note=0;net.public=net.code.startsWith('pub');reset();P.forEach((p,i)=>p.name=roster[i]);clearBoard();t=m.t;m.grid?unpack(m.grid):replay(m.ops);since.fill(-9);net.snap=true;drops=[];mouse.on=false;
     P.forEach(p=>{p.nx=p.x;p.ny=p.y});
-    net.last=performance.now();state='play';show(true);$('pause').textContent='Leave';toast('Paint everything!',1.6);hud();document.activeElement.blur();return;
+    net.last=performance.now();state='play';show(true);setIcon('pause','leave','Leave game');toast('Paint everything!',1.6);hud();document.activeElement.blur();return;
   }
   if(state!=='play')return;
   net.last=performance.now();t=m.t;rain=m.rain?{}:null;replay(m.ops);
@@ -590,6 +598,7 @@ function follow(d,now){
 
 const menuHTML=$('card').innerHTML;
 net.name=clean(store('pt-name'));
+setIcon('music','music','Turn music off');setIcon('pause','pause','Pause');
 bindMenu();
 const saved=store('pt-theme');if(saved)document.documentElement.dataset.theme=saved;
 applyTheme();
@@ -597,8 +606,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme)
 new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 $('theme').onclick=()=>{const v=TH===DARK?'light':'dark';document.documentElement.dataset.theme=v;store('pt-theme',v);applyTheme();$('theme').blur()};
 $('pause').onclick=()=>net.role?leave():pause();
-$('music').onclick=()=>{musicOn=!musicOn;$('music').textContent=musicOn?'Music on':'Music off';$('music').blur()};
-$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sound off':'Sound on';$('mute').blur()};
+$('music').onclick=()=>{musicOn=!musicOn;setIcon('music',musicOn?'music':'nomusic',musicOn?'Turn music off':'Turn music on');$('music').blur()};
 addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(state!=='play'){if(k==='escape'&&state==='paused')start();return}
